@@ -7,7 +7,7 @@ WINIC can automatically determine latency and throughput values for most instruc
 WINIC currently cannot measure:
 - latencies on parts of memory operands e.g. base and index registers
 - gather and scatter instructions
-- branches, returns, system calls 
+- branches, returns, system calls
 - privileged instructions
 
 
@@ -22,11 +22,11 @@ WINIC uses LLVM and clang to generate and assemble benchmarks. Use `setup.sh` af
 # Usage
 To calculate the elapsed clock cycles per instruction WINIC needs the clock-frequency to be fixed e.g. by using [likwid-setFrequencies](https://github.com/RRZE-HPC/likwid/wiki/likwid-setFrequencies). Once the frequency is fixed use WINIC as follows: 
 ```bash
-./winic -f <frequency> [options] MODE [mode-specific-options]
+./winic [options] MODE -f <frequency> [mode-specific-options]
 ```
 For more consistent results it is strongly recommended to pin the application to a single core e.g. with [likwid-pin](https://github.com/RRZE-HPC/likwid/wiki/likwid-pin).
 ```bash
-likwid-pin -c 2 ./winic -f <frequency> [options] MODE [mode-specific-options]
+likwid-pin -c 2 ./winic [options] MODE -f <frequency> [mode-specific-options]
 ```
 
 
@@ -75,12 +75,13 @@ By default WINIC measures all available instructions and generates a .yaml file 
 In manual mode, WINIC can execute arbitrary benchmark functions.
 To run a function called `tp` from `file.s` and calculate the cycles per instruction assuming the loop has 12 instructions do
 ```bash
-winic -f <frequency> MAN --path file.s --func-name tp --num-instructions 12
+winic MAN -f <frequency> --path file.s --func-name tp --num-instructions 12
 ```
 
 #### MAN Options
 | Option | Description | Default |
 |--------|-------------|---------|
+| `-f,--frequency` | Frequency in GHz (required) | - |
 | `-p,--path` | Assembly file path (required) | - |
 | `--func-name` | Function to benchmark (required) | - |
 | `-n,--num-instructions` | Number of instructions in loop (required) | - |
