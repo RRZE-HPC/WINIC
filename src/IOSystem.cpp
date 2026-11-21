@@ -87,8 +87,8 @@ std::pair<ErrorCode, IOInstruction> createOpInstruction(unsigned Opcode) {
 }
 
 ErrorCode updateDatabaseEntryTP(TPMeasurement M) {
-    double lowerTP = std::round(M.lowerTP * 100) / 100;
-    double upperTP = std::round(M.upperTP * 100) / 100;
+    double lowerTP = std::round(M.lowerTP * 10000) / 10000;
+    double upperTP = std::round(M.upperTP * 10000) / 10000;
     std::string name = getEnv().MCII->getName(M.opcode).str();
     auto it = std::find_if(ioFile.instructions.begin(), ioFile.instructions.end(),
                            [&](const IOInstruction &Inst) { return Inst.llvmName == name; });
