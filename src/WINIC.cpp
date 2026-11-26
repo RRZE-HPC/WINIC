@@ -36,6 +36,8 @@
 #include <sstream>
 #include <string>
 #include <sys/mman.h>
+#include <sys/poll.h>
+#include <sys/syscall.h>
 #include <sys/time.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -136,6 +138,33 @@ std::string soPath = "/dev/shm/winic.so";
 } // namespace
 
 namespace winic {
+
+ErrorCode killAfterTimeout(pid_t Pid, double Timeout) {
+    int status;
+    int pidfd = syscall(SYS_pidfd_open, Pid, 0);
+    if (pidfd < 0) {
+        kill(Pid, SIGKILL);
+        waitpid(Pid, &status, 0);
+        return E_EXEC;
+    }
+
+    ErrorCode ec = SUCCESS;
+    pollfd pfd{};
+    pfd.fd = pidfd;
+    pfd.events = POLLIN;
+
+    // wait for timeout or child exiting
+    int result = poll(&pfd, 1, Timeout * 1000);
+    if (result == 0) { // timeout reached, kill child
+        kill(-Pid, SIGKILL);
+        ec = E_TIMEOUT;
+    } else if (result < 0) { // poll error
+        ec = E_EXEC;
+    }
+
+    close(pidfd);
+    return ec;
+}
 
 std::pair<ErrorCode, std::vector<double>>
 measureManualInProcess(std::string SPath, unsigned Runs, unsigned NumInst, unsigned LoopIterations,
@@ -442,6 +471,9 @@ measureThroughputInSubprocess(unsigned Opcode, initType RegInitValue, long Immed
     if (pid == -1) return {E_FORK, -1, -1};
 
     if (pid == 0) { // Child process
+        // move to different process group so parent can kill the whole group if neccessary
+        setpgid(0, 0);
+
         ErrorCode ec;
         double lower;
         double upper;
@@ -454,14 +486,30 @@ measureThroughputInSubprocess(unsigned Opcode, initType RegInitValue, long Immed
         sharedMessage[299] = '\0';
         exit(EXIT_SUCCESS);
     } else { // Parent process
+        // move child to different process group so parent can kill the whole group if neccessary
+        setpgid(pid, pid);
+        // kill child after a timeout to avoid program getting stuck
+        // factor 3 because of one normal benchmak, one unrolled benchmark
+        // factor 2 as safety to account for runtime apart from benchmarks
+        double timeout =
+            (maxCyclesPerInstruction * targetLoopBodySize * loopIterations * nRuns * 3 * 2) /
+            (clockFrequency * 1e9); // seconds
+        ErrorCode ec = killAfterTimeout(pid, timeout);
         int status;
         waitpid(pid, &status, 0);
 
+        // extract child's results
+        ErrorCode childEC = *sharedEC;
+        double lower = *sharedLowerBound;
+        double upper = *sharedUpperBound;
+        std::string message = std::string(sharedMessage);
+        munmap(sharedEC, sizeof(ErrorCode));
+        munmap(sharedLowerBound, sizeof(double));
+        munmap(sharedUpperBound, sizeof(double));
+        munmap(sharedMessage, 300);
+
+        if (ec != SUCCESS) return {ec, -1, -1};
         if (WIFSIGNALED(status)) {
-            munmap(sharedEC, sizeof(ErrorCode));
-            munmap(sharedLowerBound, sizeof(double));
-            munmap(sharedUpperBound, sizeof(double));
-            munmap(sharedMessage, 300);
             if (WTERMSIG(status) == SIGSEGV) return {E_SIGSEGV, -1, -1};
             if (WTERMSIG(status) == SIGILL) return {E_ILLEGAL_INSTRUCTION, -1, -1};
             return {E_SIGNAL, -1, -1};
@@ -469,15 +517,9 @@ measureThroughputInSubprocess(unsigned Opcode, initType RegInitValue, long Immed
         if (WIFEXITED(status) && WEXITSTATUS(status) != EXIT_SUCCESS)
             return {E_UNREACHABLE, -1, -1};
 
-        ErrorCode ec = *sharedEC;
-        double lower = *sharedLowerBound;
-        double upper = *sharedUpperBound;
-        throughputOutputMessage[Opcode] = std::string(sharedMessage);
-        munmap(sharedEC, sizeof(ErrorCode));
-        munmap(sharedLowerBound, sizeof(double));
-        munmap(sharedUpperBound, sizeof(double));
-        munmap(sharedMessage, 300);
-        return {ec, lower, upper};
+        // everything went well regarding the execution
+        throughputOutputMessage[Opcode] = message;
+        return {childEC, lower, upper};
     }
 }
 
@@ -499,6 +541,9 @@ measureLatencyInSubprocess(const std::vector<LatMeasurement> &Measurements, unsi
     if (pid == -1) return {E_FORK, -1};
 
     if (pid == 0) { // Child process
+        // move to different process group so parent can kill the whole group if neccessary
+        setpgid(0, 0);
+
         ErrorCode ec;
         double res;
         std::tie(ec, res) =
@@ -508,23 +553,33 @@ measureLatencyInSubprocess(const std::vector<LatMeasurement> &Measurements, unsi
         *sharedEC = ec;
         exit(EXIT_SUCCESS);
     } else { // Parent process
+        // move child to different process group so parent can kill the whole group if neccessary
+        setpgid(pid, pid);
+        // kill child after a timeout to avoid program getting stuck
+        // factor 3 because of one normal benchmak, one unrolled benchmark
+        // factor 2 as safety to account for runtime apart from benchmarks
+        double timeout =
+            (maxCyclesPerInstruction * targetLoopBodySize * loopIterations * nRuns * 3 * 2) /
+            (clockFrequency * 1e9); // seconds
+        ErrorCode ec = killAfterTimeout(pid, timeout);
         int status;
         waitpid(pid, &status, 0);
 
+        // extract child's results
+        ErrorCode childEC = *sharedEC;
+        double res = *sharedResult;
+        munmap(sharedResult, sizeof(double));
+        munmap(sharedEC, sizeof(ErrorCode));
+
+        if (ec != SUCCESS) return {ec, {}};
         if (WIFSIGNALED(status)) {
-            munmap(sharedResult, sizeof(double));
-            munmap(sharedEC, sizeof(ErrorCode));
             if (WTERMSIG(status) == SIGSEGV) return {E_SIGSEGV, {}};
             if (WTERMSIG(status) == SIGILL) return {E_ILLEGAL_INSTRUCTION, {}};
             return {E_SIGNAL, {}};
         }
         if (WIFEXITED(status) && WEXITSTATUS(status) != EXIT_SUCCESS) return {E_UNREACHABLE, {}};
 
-        ErrorCode ec = *sharedEC;
-        double res = *sharedResult;
-        munmap(sharedResult, sizeof(double));
-        munmap(sharedEC, sizeof(ErrorCode));
-        return {ec, res};
+        return {childEC, res};
     }
 }
 
@@ -554,26 +609,26 @@ measureManualInSubprocess(std::string SPath, unsigned Runs, unsigned NumInst,
 
         exit(EXIT_SUCCESS);
     } else { // Parent process
+        // manual mode has no timeout, this is only one run, user can cancel it manually
         int status;
         waitpid(pid, &status, 0);
 
+        // extract child's results
+        ErrorCode childEC = *sharedEC;
+        std::vector<double> res;
+        for (unsigned i = 0; i < Runs; i++)
+            res.push_back(sharedResults[i]);
+        munmap(sharedResults, Runs * sizeof(double));
+        munmap(sharedEC, sizeof(ErrorCode));
+
         if (WIFSIGNALED(status)) {
-            munmap(sharedResults, Runs * sizeof(double));
-            munmap(sharedEC, sizeof(ErrorCode));
             if (WTERMSIG(status) == SIGSEGV) return {E_SIGSEGV, {}};
             if (WTERMSIG(status) == SIGILL) return {E_ILLEGAL_INSTRUCTION, {}};
             return {E_SIGNAL, {}};
         }
         if (WIFEXITED(status) && WEXITSTATUS(status) != EXIT_SUCCESS) return {E_UNREACHABLE, {}};
 
-        const ErrorCode EC = *sharedEC;
-        std::vector<double> res;
-        for (unsigned i = 0; i < Runs; i++)
-            res.push_back(sharedResults[i]);
-
-        munmap(sharedResults, Runs * sizeof(double));
-        munmap(sharedEC, sizeof(ErrorCode));
-        return {EC, res};
+        return {childEC, res};
     }
 }
 

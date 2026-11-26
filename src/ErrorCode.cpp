@@ -84,6 +84,8 @@ std::string ecToString(ErrorCode EC) {
         return "ERROR_UNSUPPORTED_ARCH";
     case E_EXEC:
         return "ERROR_EXEC";
+    case E_TIMEOUT:
+        return "ERROR_TIMEOUT";
     case E_UNROLL_ANOMALY:
         return "ERROR_UNROLL_ANOMALY";
     case E_INVALID_REG_CLASS:

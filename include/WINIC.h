@@ -53,6 +53,15 @@ inline bool isUnusualLat(double A) {
 }
 
 /**
+ * \brief Kill a process group after some timeout.
+ *
+ * \param Pid Pid of the process group.
+ * \param Timeout Timeout in seconds.
+ * \return E_TIMEOUT when timeout was reached, E_EXEC if syscalls fail, SUCCESS otherwise
+ */
+ErrorCode killAfterTimeout(pid_t Pid, double Timeout);
+
+/**
  * \brief Calculates the cycles per instruction based on measured runtimes.
  *
  * \param Runtime Time for the original loop.
