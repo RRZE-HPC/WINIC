@@ -226,6 +226,10 @@ genLatBenchmark(const std::vector<LatMeasurement> &Measurements, unsigned *Targe
             while (instructions.size() % Measurements.size() != 0)
                 instructions.pop_back();
 
+            // if this was the first block, there is no hope to generate a kernel
+            if (instructions.empty()) return {E_NO_REGISTERS, AssemblyFile()};
+
+            // re-generate the last instruction as it has to chain to the first one
             instructions.pop_back();
             currentMIndex = Measurements.size() - 1;
             currentBlockIndex--;
