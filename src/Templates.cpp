@@ -446,7 +446,8 @@ done_functionName:
 )",
     R"(
 )",
-    {"x5", "x6", "x7", "x10"}, // t0, t1, t2, a0 (can't use abi names here)
+    // t0, t1, t2, a0, zero, ra, sp, go, tp (can't use abi names here)
+    {"x5", "x6", "x7", "x10", "x0", "x1", "x2", "x3", "x4"},
     {{
          R"(
     li	reg, imm
