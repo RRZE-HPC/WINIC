@@ -20,6 +20,7 @@
 #include "llvm/MC/MCSubtargetInfo.h"
 #include "llvm/Target/TargetMachine.h"
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
@@ -65,6 +66,12 @@ bool outputASM;
 bool runInSubprocess;
 double maxCyclesPerInstruction;
 std::unique_ptr<winic::BenchmarkRunner> benchmarkRunner;
+
+static bool isUnsignedInt(std::string String) {
+    for (char c : String)
+        if (!std::isdigit(c)) return false;
+    return true;
+}
 
 static std::string generateTimestamp() {
     // Get current time
@@ -1056,7 +1063,8 @@ int run(int Argc, char **Argv) {
     loopIterations = 1e6;
     targetLoopBodySize = 12;
     auto *tp = app.add_subcommand("TP", "Throughput");
-    auto *tpInstOpt = tp->add_option("-i,--instruction", instrNames, "LLVM Instruction names");
+    auto *tpInstOpt =
+        tp->add_option("-i,--instruction", instrNames, "LLVM Instruction names or opcodes");
     tp->add_option("-f,--frequency", clockFrequency, "Frequency in GHz")->required();
     tp->add_option("-o,--output", databasePath,
                    "Path to the .yaml file to save the results to. If the file already exists new "
@@ -1105,7 +1113,8 @@ int run(int Argc, char **Argv) {
     tp->add_option("--max-opcode", maxOpcode, "Maximum opcode to measure")->excludes(tpInstOpt);
 
     auto *lat = app.add_subcommand("LAT", "Latency");
-    auto *latInstOpt = lat->add_option("-i,--instruction", instrNames, "LLVM Instruction names");
+    auto *latInstOpt =
+        lat->add_option("-i,--instruction", instrNames, "LLVM Instruction names or opcodes");
     lat->add_option("-f,--frequency", clockFrequency, "Frequency in GHz")->required();
     lat->add_option("-o,--output", databasePath,
                     "Path to the .yaml file to save the results to. If the file already exists new "
@@ -1360,7 +1369,16 @@ int run(int Argc, char **Argv) {
                 out(*ios, "Instructions added by regex \"", instrName, "\": ", matchedNames.size());
                 out(std::cout, "Instructions added by regex \"", instrName,
                     "\": ", matchedNames.size());
+            } else if (isUnsignedInt(instrName)) {
+                // treat as an opcode directly
+                unsigned opcode = std::stoul(instrName);
+                if (opcode >= getEnv().MCII->getNumOpcodes()) {
+                    std::cerr << "No instruction with opcode \"" << instrName << "\"" << std::endl;
+                    exit(1);
+                }
+                opcodes.emplace_back(opcode);
             } else {
+                // normal LLVM instruction name
                 unsigned opcode = getEnv().getOpcode(instrName.data());
                 if (opcode == std::numeric_limits<unsigned>::max()) {
                     std::cerr << "No instruction with name \"" << instrName << "\"" << std::endl;

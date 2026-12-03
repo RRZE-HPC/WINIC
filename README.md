@@ -54,7 +54,7 @@ By default WINIC measures all available instructions and generates a .yaml file 
 | Option | Description | Default |
 |--------|-------------|---------|
 | `-f,--frequency` | Frequency in GHz (required) | - |
-| `-i,--instruction` | Measure specific instructions by LLVM instruction name. This option can take multiple names or regular expressions. For example, to measure all variants of SSE/AVX fused-multiply-add instructions use `-i VFMADD.*`| - |
+| `-i,--instruction` | Measure specific instructions by LLVM instruction name. This option can take multiple names, opcodes or regular expressions. For example, to measure all variants of SSE/AVX fused-multiply-add instructions use `-i VFMADD.*`| - |
 | `-o,--output` | Path to the .yaml file to save the results to. If the file already exists it will be updated (see [updating a database](#updating-a-database)) . If no file is specified, a timestamped one will be generated. If set to /dev/null no file will be generated. | - |
 | `--register-init-value V` | Load `V` into all registers used before every benchmark run. Accepts decimal, octal with prefix 0, hexadecimal with prefix 0x, or floating point e.g. 7.0 (positive only)| 7.0 |
 | `--immediate-value V` | Set all immediates to `V`. Accepts decimal, octal with prefix 0 or hexadecimal with prefix 0x | 7 |
