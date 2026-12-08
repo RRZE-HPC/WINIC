@@ -62,6 +62,7 @@ std::vector<LatMeasurement> genLatMeasurements(unsigned Opcode) {
 
 std::pair<ErrorCode, AssemblyFile>
 genLatBenchmark(const std::vector<LatMeasurement> &Measurements, unsigned *TargetInstrCount,
+                std::vector<unsigned> UnrollCounts, std::vector<std::string> FunctionNames,
                 std::set<MCRegister> UsedRegisters, initType RegInitValue, long Immediate) {
     dbg(__func__, "Measurements.size(): ", Measurements.size(),
         " TargetInstrCount: ", *TargetInstrCount, " UsedRegisters.size(): ", UsedRegisters.size());
@@ -314,8 +315,8 @@ genLatBenchmark(const std::vector<LatMeasurement> &Measurements, unsigned *Targe
         }
     }
 
-    std::string loopCode;
-    llvm::raw_string_ostream lco(loopCode);
+    std::string singleLoopCode;
+    llvm::raw_string_ostream lco(singleLoopCode);
     for (auto inst : instructions) {
         getEnv().MIP->printInst(&inst, 0, "", *getEnv().MSTI, lco);
         lco << "\n";
@@ -325,11 +326,15 @@ genLatBenchmark(const std::vector<LatMeasurement> &Measurements, unsigned *Targe
     rio << genRegInitCode(instructions, RegInitValue);
 
     AssemblyFile assemblyFile;
-    assemblyFile.addBenchFunction("lat", saveRegs + regInit + loadMem, loopMemReset + loopCode,
-                                  restoreRegs, "", *TargetInstrCount * instructions.size());
-    assemblyFile.addBenchFunction("lat2", saveRegs + regInit + loadMem,
-                                  loopMemReset + loopCode + loopCode, restoreRegs, "",
-                                  *TargetInstrCount * instructions.size() * 2);
+    for (unsigned i = 0; i < UnrollCounts.size(); i++) {
+        unsigned unrollCount = UnrollCounts[i];
+        std::string loopCode;
+        for (unsigned i = 0; i < unrollCount; i++)
+            loopCode.append(singleLoopCode);
+        assemblyFile.addBenchFunction(FunctionNames[i], saveRegs + regInit + loadMem,
+                                      loopMemReset + loopCode, restoreRegs, "",
+                                      instructions.size() * unrollCount);
+    }
 
     // check if each instruction of the sequence has exactly one dependency to the next one.
     // otherwise return a warning
@@ -344,10 +349,11 @@ genLatBenchmark(const std::vector<LatMeasurement> &Measurements, unsigned *Targe
 }
 
 std::pair<ErrorCode, AssemblyFile>
-genTPBenchmark(unsigned Opcode, unsigned *TargetInstrCount, unsigned UnrollCount,
-               std::set<MCRegister> UsedRegisters, std::map<unsigned, MCRegister> HelperConstraints,
-               unsigned HelperOpcode, initType RegInitValue, long Immediate) {
-    dbg(__func__, " TargetInstrCount: ", *TargetInstrCount, " UnrollCount: ", UnrollCount,
+genTPBenchmark(unsigned Opcode, unsigned *TargetInstrCount, std::vector<unsigned> UnrollCounts,
+               std::vector<std::string> FunctionNames, std::set<MCRegister> UsedRegisters,
+               std::map<unsigned, MCRegister> HelperConstraints, unsigned HelperOpcode,
+               initType RegInitValue, long Immediate) {
+    dbg(__func__, " TargetInstrCount: ", *TargetInstrCount, " UnrollCount: ", UnrollCounts,
         " UsedRegisters.size(): ", UsedRegisters.size(),
         " HelperConstraints.size(): ", HelperConstraints.size());
     dbg(__func__, instructionForms.get(Opcode));
@@ -372,8 +378,8 @@ genTPBenchmark(unsigned Opcode, unsigned *TargetInstrCount, unsigned UnrollCount
     if (EC != SUCCESS) return {EC, AssemblyFile()};
 
     // update TargetInstructionCount to actual number of instructions generated, not
-    // including helper instructions
-    *TargetInstrCount = UnrollCount * instructions.size();
+    // including helper instructions, excluding unrolling
+    *TargetInstrCount = instructions.size();
     if (HelperOpcode != MAX_UNSIGNED) *TargetInstrCount = *TargetInstrCount / 2;
 
     // save registers used (genTPInnerLoop updates usedRegisters)
@@ -423,16 +429,16 @@ genTPBenchmark(unsigned Opcode, unsigned *TargetInstrCount, unsigned UnrollCount
         }
     }
 
-    std::string loopCode;
-    for (unsigned i = 0; i < UnrollCount; i++)
-        loopCode.append(singleLoopCode);
-
     AssemblyFile assemblyFile;
-    assemblyFile.addBenchFunction("tp", saveRegs + regInit + loadMem, loopMemReset + loopCode,
-                                  restoreRegs, "", instructions.size());
-    assemblyFile.addBenchFunction("tp2", saveRegs + regInit + loadMem,
-                                  loopMemReset + loopCode + loopCode, restoreRegs, "",
-                                  instructions.size() * 2);
+    for (unsigned i = 0; i < UnrollCounts.size(); i++) {
+        unsigned unrollCount = UnrollCounts[i];
+        std::string loopCode;
+        for (unsigned i = 0; i < unrollCount; i++)
+            loopCode.append(singleLoopCode);
+        assemblyFile.addBenchFunction(FunctionNames[i], saveRegs + regInit + loadMem,
+                                      loopMemReset + loopCode, restoreRegs, "",
+                                      instructions.size() * unrollCount);
+    }
     return {SUCCESS, assemblyFile};
 }
 

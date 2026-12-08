@@ -33,19 +33,28 @@ std::vector<LatMeasurement> genLatMeasurements(unsigned Opcode);
  * \brief Generates a benchmark based on the list of latency measurements.
  * \param Measurements List of instructions, will be written to the loop in the given order using
  * the same registers on the useOps and defOps.
- * \param TargetInstrCount Pointer to the target number of instructions.
+ * \param TargetInstrCount Pointer to the target number of instructions. Gets updated to the actual
+ * number of instructions generated IGNORING unrolling
+ * \param UnrollCounts For each number n in this list, generate a function with the loop body
+ * unrolled n times.
+ * \param FunctionNames Names for the functions generated for each element in UnrollCounts.
+
  * \param UsedRegisters Set of registers to avoid using (optional).
  * \return Pair of ErrorCode and generated AssemblyFile.
  */
 std::pair<ErrorCode, AssemblyFile>
 genLatBenchmark(const std::vector<LatMeasurement> &Measurements, unsigned *TargetInstrCount,
+                std::vector<unsigned> UnrollCounts, std::vector<std::string> FunctionNames,
                 std::set<MCRegister> UsedRegisters, initType RegInitValue, long Immediate = 7);
 
 /**
  * \brief Generates a throughput benchmark for a given opcode.
  * \param Opcode The opcode to benchmark.
- * \param TargetInstrCount Pointer to the target number of instructions.
- * \param UnrollCount Number of times to unroll the loop.
+ * \param TargetInstrCount Pointer to the target number of instructions. Gets updated to the actual
+ * number of instructions generated IGNORING unrolling
+ * \param UnrollCounts For each number n in this list, generate a function with the loop body
+ * unrolled n times.
+ * \param FunctionNames Names for the functions generated for each element in UnrollCounts.
  * \param UsedRegisters Set of registers to avoid using.
  * \param HelperConstraints Constraints for the helper instruction.
  * \param HelperOpcode Opcode of the helper instruction.
@@ -53,9 +62,10 @@ genLatBenchmark(const std::vector<LatMeasurement> &Measurements, unsigned *Targe
  * \return Pair of ErrorCode and generated AssemblyFile.
  */
 std::pair<ErrorCode, AssemblyFile>
-genTPBenchmark(unsigned Opcode, unsigned *TargetInstrCount, unsigned UnrollCount,
-               std::set<MCRegister> UsedRegisters, std::map<unsigned, MCRegister> HelperConstraints,
-               unsigned HelperOpcode, initType RegInitValue, long Immediate);
+genTPBenchmark(unsigned Opcode, unsigned *TargetInstrCount, std::vector<unsigned> UnrollCounts,
+               std::vector<std::string> FunctionNames, std::set<MCRegister> UsedRegisters,
+               std::map<unsigned, MCRegister> HelperConstraints, unsigned HelperOpcode,
+               initType RegInitValue, long Immediate);
 
 /**
  * \brief Generates the inner loop for a throughput measurement.

@@ -59,8 +59,10 @@ By default WINIC measures all available instructions and generates a .yaml file 
 | `--register-init-value V` | Load `V` into all registers used before every benchmark run. Accepts decimal, octal with prefix 0, hexadecimal with prefix 0x, or floating point e.g. 7.0 (positive only)| 7.0 |
 | `--immediate-value V` | Set all immediates to `V`. Accepts decimal, octal with prefix 0 or hexadecimal with prefix 0x | 7 |
 | `--runs N` | Repeat each measurement `N` times and take the minimum runtime | 4 |
+| `--loop-overhead-correction` | Do additional 2x unrolled benchmarks to correct for the loop overhead. Increases the runtime by a factor of 3 | true |
 | `--loop-iterations N` | Number of loop iterations of the kernel. Higher values increase precision but also increase runtime. | 1000000 |
 | `--loop-size N` | Target Number of instructions in the Loop body. Shorter bodies might be generated if there are not enough registers available | 12 |
+| `--unroll-factor N` | Unroll the generated loop body N times | 1 |
 | `--no-report` | Don't generate report file | false |
 | `--output-asm` | Write the generated asm files to `asm/` (clears the directory at the start of the run) | false |
 | `--memory` | Enable (`all`), disable (`none`) or filter (`only`) for instructions accessing memory | all |
@@ -70,6 +72,17 @@ By default WINIC measures all available instructions and generates a .yaml file 
 | `--keep-empty-entries` | Include instructions in the output even if they do not have any values | false |
 | `--min-opcode` | Minimum LLVM opcode number to measure (this is mostly useful for development) | 0 |
 | `--max-opcode` | Maximum LLVM opcode number to measure (this is mostly useful for development) | max opcode |
+
+### Controlling the benchmark kernel size
+There are several flags influencing the layout of the loop body. The following example shows how the generation works for a throughput benchmark:
+```bash
+winic TP -f 1.5 -i ADD64rr --loop-size 20 --unroll-factor 3 --loop-overhead-correction true
+```
+
+The base-kernel is generated with up to 20 instructions.
+The available registers are not sufficient to generate 20 independent instructions, so the maximum possible number are generated, in this case 11.
+The generated kernel is unrolled with a factor of 3, resulting in 33 instructions.
+For the loop-overhead-correction, one function with the 33-instruction kernel and one additional unrolled function with 66 instructions is executed. 
 
 ### MAN
 In manual mode, WINIC can execute arbitrary benchmark functions.
